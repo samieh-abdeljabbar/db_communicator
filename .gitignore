@@ -1,0 +1,31 @@
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Rust / Tauri
+src-tauri/target/
+src-tauri/gen/
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local data — never commit real business data or credentials
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.xlsb
+*.xlsm
+*.csv
+!tests/fixtures/**
+!src-tauri/tests/fixtures/**
+
+# Logs
+*.log
