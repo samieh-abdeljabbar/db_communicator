@@ -25,8 +25,9 @@ Design approved, nothing scaffolded yet. Phase 1 is the next work.
 
 ### The schema model is the spine
 
-`SchemaModel { tables: Vec<Table> }`, where a `Column` carries name, type, nullability, primary
-key, an optional foreign key, and an optional description.
+`SchemaModel { tables: Vec<Table> }`, where a `Column` carries name, type, nullability,
+uniqueness, primary key, an optional foreign key, and an optional description. Foreign keys can
+only point at unique columns, so declaring a relationship auto-suggests unique on its target.
 
 It has **two producers** — the inference engine reading Excel, and live introspection reading a
 database — and **three consumers** — the import planner, the query builder, and the form
@@ -68,9 +69,11 @@ These are structural. Breaking one is a bug even if the feature works.
 
 3. **Inference never silently loses data.** On any conflict within a column, widen to `TEXT`.
    Leading zeros always force `TEXT` — inferring `INTEGER` on a ZIP code destroys it
-   irrecoverably. Money is never `REAL`: Postgres gets native `NUMERIC(p,s)`, SQLite gets `TEXT`
-   holding the exact decimal at a fixed scale, with `CAST(x AS REAL)` applied only for sorting and
-   aggregation. Every automatic decision must be visible and overridable in the review grid.
+   irrecoverably. Money is never `REAL`: Postgres gets native `NUMERIC(p,s)`, SQLite gets a
+   `NUMERIC_TEXT(p,s)`-declared column holding the exact decimal at a fixed scale — the declared
+   name survives introspection — with `CAST(x AS REAL)` applied for filtering, sorting, and
+   aggregation, never storage. Every automatic decision must be visible and overridable in the
+   review grid.
 
 4. **`query` returns a statement, not rows.** The grid paginates it; the exporter streams it.
    Filtered export falls out for free, and a large export never passes through the frontend.
@@ -84,7 +87,9 @@ These are structural. Breaking one is a bug even if the feature works.
 7. **Nothing is written to the target database before the Execute step.** Read, review, and
    pre-flight are all non-destructive.
 
-8. **Replace always snapshots first**, via the export module, before it wipes anything.
+8. **Replace always snapshots first**, via the export module, before it wipes anything. Replace
+   is delete-then-insert in one transaction with deferred FK checks, never drop-and-recreate, and
+   pre-flight blocks a replace that would orphan existing rows in referencing tables.
 
 9. **No raw driver errors reach the UI.** Map them to a `kind` / `message` / `detail` / `hint`
    shape naming the offending table and column. "The workbook is open in Excel" must say that,
@@ -111,14 +116,17 @@ logic, no end-to-end in v1.
    `export` (the pre-replace snapshot depends on it); connections, wizard, review screen,
    pre-flight, execute, history
 2. **Browse, filter, export** — schema browser, filter builder, results grid, export UI entry
-   points, `.xlsx` writer, saved presets
-3. **Forms** — field specs, insert forms, FK dropdowns, error translation
+   points, `.xlsx` writer, saved presets, wide-sheet lint (optional)
+3. **Forms** — field specs, insert forms, FK dropdowns, error translation, session-scoped insert
+   undo
 4. **Saved queries + templates** — parameters, read-only enforcement, promote-filter-to-query,
    template generate and match
 
 Deliberately deferred, and recorded so the design does not preclude them: a join builder (v1 ships
 single-hop lookup display, but implemented as a real join so the generator already handles them),
-AI inference, editing and deleting rows, multi-user.
+AI inference, editing and deleting rows (beyond the session-scoped insert undo), sheet reshaping
+and unpivoting (clean sheets are an explicit contract — data is reshaped upstream in Excel),
+multi-user.
 
 ## Conventions
 
