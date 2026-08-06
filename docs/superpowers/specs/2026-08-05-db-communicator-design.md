@@ -45,6 +45,7 @@ The import runs a handful of times. Layers 2 and 3 are the daily use.
 | Unique constraints | Declarable per column in review; required — and auto-suggested — on any column a relationship points at |
 | Relationships | Declared during review, enforced as real FK constraints |
 | Label columns | Every table designates a display column, consumed by all foreign-key UI |
+| Login / identity | No app login — identity is the database connection. Startup reopens the last-used connection. |
 | Query layer | Both a visual filter builder and saved parameterized queries |
 | Forms | Insert only, auto-generated from the schema, plus session-scoped undo of this session's inserts |
 | Export | CSV and `.xlsx`; filter results, whole tables, and saved-query results |
@@ -196,6 +197,38 @@ convention.
 - **Rust:** `calamine` (read Excel), `rust_xlsxwriter` (write Excel), `csv`, `sqlx` (both
   engines), `keyring` (credentials), `thiserror` (errors), `tracing` (logging), `serde`
 
+## Application shell
+
+A left sidebar frames the whole application. At its top sits the **active connection** — a
+switcher naming the database everything below operates on. Switching connections switches the
+entire app's context: Browse, Enter data, and Saved queries all re-introspect against the new
+target. Beneath it, the work areas: **Import**, **Browse**, **Enter data**, **Saved queries**,
+and **History**, with **Connections** anchored at the bottom. Sections appear as their phase
+ships — phase 1 is Connections, Import, and History.
+
+On launch the app reopens the last-used connection and the last-used work area. A first-ever
+launch opens Connections.
+
+### Connections and identity
+
+**There is no app login.** The application is single-user and local; identity lives at the
+database-connection level, and a connection profile is the unit of identity:
+
+- **SQLite** — a profile is just a file path. No credentials exist anywhere. The "create a new
+  local database for me" default (see [Target and source](#1-target-and-source)) means most
+  users never see a password at all.
+- **PostgreSQL** — host, port, database, user, password. The password goes to the OS keychain
+  (Windows Credential Manager, via `keyring`) and never to disk; everything else lives in the
+  profile row in application state. The app does not manage database users — accounts and
+  permissions belong to whoever administers the server, which is the right boundary for a
+  single-user v1.
+
+The connection manager lists profiles (name, engine, target, last used) and creates new ones,
+engine choice first. **Test connection** validates before saving and reports mapped errors —
+"host unreachable", "wrong password", and "database does not exist" are distinct hints, per the
+error-handling rules. Removing a profile forgets the connection; it never touches the database
+itself.
+
 ## Import layer
 
 A five-step wizard. Nothing is written to the target database until step 5.
@@ -341,6 +374,13 @@ Blockers must be resolved before Execute unlocks. Warnings can be acknowledged.
 
 ## Query layer
 
+### Schema browser
+
+The Browse area opens with a read-only view of the connected database: every table with its
+columns, types, nullability, relationships, and the descriptions captured during import — all
+from live introspection, so it is equally at home in a database the app did not create. Picking
+a table from it is the entry point to the filter builder.
+
 ### Filter builder
 
 Pick a table, then add filter rows: column / operator / value.
@@ -475,7 +515,7 @@ Each phase ends with something usable.
 
 | Phase | Contains | Ends with |
 |---|---|---|
-| **1** | `db`, `schema`, `excel`, `infer`, `import`, and the CSV half of `export`; connection manager, import wizard, review screen, pre-flight, execute, import history | Point at a folder → get a real database |
+| **1** | `db`, `schema`, `excel`, `infer`, `import`, and the CSV half of `export`; app shell, connection manager, import wizard, review screen, pre-flight, execute, import history | Point at a folder → get a real database |
 | **2** | Schema browser, filter builder, results grid, export UI entry points, `.xlsx` writer, saved filter presets, wide-sheet lint (optional) | Find and extract the data |
 | **3** | Field specs, insert forms, foreign-key dropdowns, error translation, session-scoped insert undo | Add records without SQL |
 | **4** | Saved queries with parameters, read-only enforcement, promote-filter-to-query, templates | Repeatable reports and controlled intake |
